@@ -1,0 +1,545 @@
+\documentclass[11pt,reqno]{amsart}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage[expansion=false]{microtype}
+\usepackage[hidelinks]{hyperref}
+
+\setlength{\emergencystretch}{1.5em}
+\raggedbottom
+\numberwithin{equation}{section}
+
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{conjecture}[theorem]{Conjecture}
+
+\newcommand{\N}{\mathbb{N}}
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\LHS}{\mathrm{LHS}}
+\newcommand{\RHS}{\mathrm{RHS}}
+\newcommand{\leancode}[1]{\texttt{#1}}
+\newcommand{\leandecl}[2]{{\def\_{\textunderscore\allowbreak}\textup{\texttt{#1}}} \textup{(line~#2)}}
+
+\title[Bala's Conjectures on OEIS A356988]{Complete Resolution and Golden-Ratio Dichotomy of Peter Bala's Conjectures on the Meta-Nested Recurrence A356988}
+
+\author{Shubham Milind Phal}
+\author{Gemini (Google DeepMind)}
+
+\subjclass[2020]{Primary 11B37; Secondary 05A15, 11B39, 11J70, 37E99}
+\keywords{Meta-nested recurrence, Fibonacci numbers, Lucas numbers, OEIS A356988, reflection dynamics, Cassini identity, golden ratio, formal verification}
+
+\begin{document}
+
+\begin{abstract}
+Let $(a(n))_{n \ge 1}$ be the positive integer sequence defined by $a(1) = 1$ and the meta-nested recurrence $a(n) = n - a^{[2]}(n - a^{[3]}(n - 1))$ for $n \ge 2$, where $a^{[r]}$ denotes the $r$-fold compositional iterate of $a$. On OEIS entry A356988 (September 8, 2022), Peter Bala posed two open conjectures on $(a(n))$: first, that $a(n) + a^{[2]}(n - a^{[2]}(n - a^{[2]}(n))) = n$ for all $n \ge 2$; and second, that if $k \ge 2$ and $m = 2k - 1$, then $a(mn - a(kn)) = a(mn - a(mn - a(mn - a(kn))))$ for all $n \ge 1$. We resolve both conjectures completely and place them in two sharp structural theorems. First, we prove Bala's first conjecture unconditionally for every $n \ge 2$, deduce the autonomous functional equation $a(n) = n - a^{[2]}(n - a^{[3]}(n))$, show that every orbit of $T_n(x) = n - a^{[2]}(x)$ starting at $n$ enters the two-cycle $(a(n), n - a^{[3]}(n))$ at step $3$ after an explicit Fibonacci-trapezoidal transient, and classify $a(n) + a^{[2]}(T_n^q(n)) = n$ across all depths $q \ge 0$. Second, we disprove Bala's second conjecture with minimal-$k$ counterexample $(k, n) = (10, 52)$ ($379 \ne 378$) and minimal-product counterexample $(k, n) = (28, 1)$ ($m = 55$, $22 \ne 21$), and prove that along $m = 2k - 1$ the identity holds for all $n \ge 1$ if and only if $2 \le k \le 9$, corresponding to the algebraic cutoff $k < 5 + 2\sqrt{5} \approx 9.472136$, while failing with unbounded positive excess for every $k \ge 10$. Both halves of the threshold follow from a zero-exception two-parameter golden-ratio dichotomy for arbitrary integers $1 \le k < m$: the identity $a(mn - a(kn)) = a(mn - a(mn - a(mn - a(kn))))$ holds for all $n \ge 1$ if and only if $k^2 - 10km + 5m^2 < 0$ and $11k^2 - 6km - m^2 < 0$, equivalently $5 - 2\sqrt{5} < k/m < (3 + 2\sqrt{5})/11$, governed by a pair of alternating $\pm 16$ Cassini quadratic invariants. Every definition, theorem, and counterexample is formally verified in Lean~4 with Mathlib in \texttt{OeisA356988.lean} from the standard axioms alone.
+\end{abstract}
+
+\maketitle
+
+\section{Introduction}\label{sec:intro}
+
+\subsection{The meta-nested recurrence A356988 and Bala's conjectures}
+Nested recurrence relations, in which earlier terms of a sequence index subsequent recursive calls, exhibit a sharp contrast between rigid self-similar staircase laws and severe dynamical unpredictability. Classical regular examples include the Hofstadter--Conway--Mallows recurrence analyzed by Mallows~\cite{Mal91}, Tanny's slow sequence~\cite{Tan92}, Ruskey's Fibonacci-indexed Hofstadter variant~\cite{Rus11}, and the Conolly-like families classified via tree interpretations by Erickson, Isgur, Jackson, Ruskey, and Tanny~\cite{EIJRT12}, whereas general nested recurrences reach Turing undecidability by the construction of Celaya and Ruskey~\cite{CR12} and connect at their regular extreme to morphic and automatic numeration systems in the sense of Allouche and Shallit~\cite{AS03}.
+
+On September~8, 2022, Peter Bala introduced on the On-Line Encyclopedia of Integer Sequences~\cite{Bal22a} the entry A356988, defined on positive integers $n \ge 1$ by
+\begin{equation}\label{eq:rec}
+  a(1) = 1, \qquad a(n) = n - a^{[2]}\bigl(n - a^{[3]}(n - 1)\bigr) \quad (n \ge 2),
+\end{equation}
+where $a^{[0]}(n) = n$ and $a^{[r+1]}(n) = a(a^{[r]}(n))$ for $r \ge 0$. The sequence $(a(n))_{n \ge 1}$ begins
+\[
+  1, 1, 2, 3, 3, 4, 5, 5, 6, 7, 8, 8, 8, 9, 10, 11, 12, 13, 13, 13, 13, 14, 15, 16, \ldots
+\]
+and forms the $r = 2$ member of Bala's family $u_r(n) = n - u_r^{[r]}(n - u_r^{[r+1]}(n - 1))$ with $u_r(1) = 1$, which connects entry A006165 ($r = 1$) to A356989 ($r = 3$) and A356990 ($r = 4$). The broader class of meta-nested recurrences of this form was studied recently by Benoit Cloitre, Haobo Ma, and Wenlin Zhang~\cite{CMZ26} (see p.~7 for A356988). Throughout, $(F_n)_{n \ge 0}$ and $(L_n)_{n \ge 0}$ denote the standard Fibonacci and Lucas sequences (OEIS A000045 and A000032~\cite{OEIS}; see Koshy~\cite{Kos01} for background), satisfying $F_0 = 0$, $F_1 = 1$, $F_{n+2} = F_n + F_{n+1}$ and $L_0 = 2$, $L_1 = 1$, $L_{n+2} = L_n + L_{n+1}$, so that $L_n = F_{n-1} + F_{n+1}$ for all $n \ge 1$.
+
+In his note \emph{Notes on A356988} (September~27, 2022)~\cite{Bal22b}, Peter Bala established the piecewise-linear Fibonacci--Lucas plateau-and-ramp decomposition of $(a(n))$ and its higher iterates $(a^{[r]}(n))$ (Propositions~1 and~2 of~\cite{Bal22b}), and in the Formula section of~\cite{Bal22a} he recorded closed evaluations of $a(c F_n)$ and $a(c L_n)$ for $1 \le c \le 5$ together with two open functional-equation conjectures.
+
+\begin{conjecture}[Peter Bala~\cite{Bal22a}, Conjecture~1]\label{conj:one}
+For every integer $n \ge 2$,
+\begin{equation}\label{eq:conj1}
+  a(n) + a^{[2]}\bigl(n - a^{[2]}(n - a^{[2]}(n))\bigr) = n.
+\end{equation}
+\end{conjecture}
+
+\begin{conjecture}[Peter Bala~\cite{Bal22a}, Conjecture~2]\label{conj:two}
+For all integers $k \ge 2$ and $n \ge 1$, setting $m = 2k - 1$,
+\begin{equation}\label{eq:conj2}
+  a(mn - a(kn)) = a\bigl(mn - a(mn - a(mn - a(kn)))\bigr).
+\end{equation}
+\end{conjecture}
+
+Neither conjecture had been proved or refuted in~\cite{Bal22a,Bal22b,CMZ26}. Notably, Conjecture~\ref{conj:two} holds without exception across all eight rays $k = 2, 3, \ldots, 9$ for every $n \ge 1$; at $k = 10$ ($m = 19$) it holds for all $1 \le n \le 51$, and at $n = 1$ it holds for all $2 \le k \le 27$. This long initial persistence reflects a Diophantine phase transition governed by $\sqrt{5}$.
+
+\subsection{Summary of main results}
+For integers $k, m, n \ge 1$ and $M, y \ge 0$, define the two sides of the generalized two-parameter functional equation
+\begin{equation}\label{eq:lhsrhs}
+  \begin{aligned}
+    \LHS(k, m, n) &= a(mn - a(kn)),\\
+    \RHS(k, m, n) &= a\bigl(mn - a(mn - a(mn - a(kn)))\bigr),
+  \end{aligned}
+\end{equation}
+the mirror operator $R_M(y) = a(M - a(M - y))$, so that $\RHS(k, m, n) = R_{mn}(\LHS(k, m, n))$, and the two homogeneous binary quadratic forms over $\Z$
+\begin{equation}\label{eq:quads}
+  Q_{-}(k, m) = k^2 - 10km + 5m^2, \qquad Q_{+}(k, m) = 11k^2 - 6km - m^2.
+\end{equation}
+Our main theorems resolve Conjectures~\ref{conj:one} and~\ref{conj:two} completely and establish the underlying dynamical and Diophantine classification.
+
+\begin{theorem}[Proof of Conjecture~\ref{conj:one} and reflection-orbit classification]\label{thm:main1}
+Let $(a(n))_{n \ge 1}$ satisfy~\eqref{eq:rec}, and for each $n \ge 2$ define the reflection map $T_n(x) = n - a^{[2]}(x)$ with iterates $T_n^0(n) = n$ and $T_n^{q+1}(n) = T_n(T_n^q(n))$.
+\begin{enumerate}[label=\textup{(\arabic*)},leftmargin=2.2em]
+\item \emph{Conjecture~\ref{conj:one} and autonomous equation.} For every $n \ge 2$, equation~\eqref{eq:conj1} holds, and $(a(n))$ satisfies the same-index equation $a(n) = n - a^{[2]}(n - a^{[3]}(n))$.
+\item \emph{Universal two-cycle and transient pulse.} For all $n \ge 2$ and $j \ge 1$, one has $T_n^{2j+1}(n) = a(n)$ and $T_n^{2j+2}(n) = n - a^{[3]}(n)$. When $n = F_m + d$ with $m \ge 6$ and $0 \le d < F_{m-1}$, the transient discrepancy between $T_n^2(n)$ and $T_n^4(n)$ is the non-negative trapezoidal pulse
+\begin{equation}\label{eq:pulse}
+  T_n^2(n) - T_n^4(n) = \min(d, F_{m-4}) - \min\bigl(\max(d - F_{m-3}, 0), F_{m-4}\bigr),
+\end{equation}
+which vanishes if and only if $d = 0$ \textup{(}$n = F_m$\textup{)} or $d \ge F_{m-2}$ \textup{(}$L_{m-1} \le n < F_{m+1}$\textup{)}.
+\item \emph{All-depth classification.} For every $n \ge 2$, the identity $a(n) + a^{[2]}(T_n^q(n)) = n$ holds: for every positive even depth $q = 2j$ \textup{(}$j \ge 1$\textup{)} unconditionally; for $q = 0$ if and only if $n = F_m$ for some $m \ge 3$; for $q = 1$ if and only if $n = L_k$ for some $k \ge 0$ with $k \ne 1$; and for every odd depth $q = 2j + 1 \ge 3$ \textup{(}$j \ge 1$\textup{)} if and only if $n = 2$ or $F_m + F_{m-4} \le n \le L_{m-1}$ for some $m \ge 4$, which is precisely the locus where the two-cycle collapses to a fixed point $a(n) = n - a^{[3]}(n)$.
+\end{enumerate}
+\end{theorem}
+
+\begin{theorem}[Exact mirror trichotomy]\label{thm:mirror}
+Let $t \ge 4$ and $y < M$.
+\begin{enumerate}[label=\textup{(\arabic*)},leftmargin=2.2em]
+\item \emph{Fibonacci heights.} For $y = F_{t+1}$, one has $R_M(y) < y \iff M < 2 F_{t+1}$, $R_M(y) = y \iff 2 F_{t+1} \le M \le 2 F_{t+2}$, and $R_M(y) > y \iff M > 2 F_{t+2}$.
+\item \emph{Interior heights.} For $F_t < y < F_{t+1}$, one has $R_M(y) < y \iff M < y + F_{t+1}$, $R_M(y) = y \iff y + F_{t+1} \le M \le y + L_t$, and $R_M(y) > y \iff M > y + L_t$.
+\item \emph{Small heights.} For $y = 1$ \textup{(}$M \ge 2$\textup{)}, $R_M(1) = 1 \iff M \le 5$ and $R_M(1) > 1$ for $M > 5$; for $y = 2$ \textup{(}$M \ge 3$\textup{)}, $R_M(2) = 2 \iff 4 \le M \le 6$ with $R_M(2) < 2 \iff M = 3$; for $y = 3$ \textup{(}$M \ge 4$\textup{)}, $R_M(3) = 3 \iff 5 \le M \le 10$ with $R_M(3) < 3 \iff M = 4$.
+\end{enumerate}
+\end{theorem}
+
+\begin{theorem}[Zero-exception two-parameter golden-ratio dichotomy]\label{thm:dichotomy}
+Let $k$ and $m$ be integers with $1 \le k < m$. Neither $Q_{-}(k, m)$ nor $Q_{+}(k, m)$ vanishes, and the ray $k/m$ falls into one of three mutually exclusive regimes:
+\begin{enumerate}[label=\textup{(\arabic*)},leftmargin=2.2em]
+\item \emph{Golden-ratio equality window.} One has $\LHS(k, m, n) = \RHS(k, m, n)$ for every $n \ge 1$ if and only if $Q_{-}(k, m) < 0$ and $Q_{+}(k, m) < 0$, equivalently
+\begin{equation}\label{eq:window}
+  5 - 2\sqrt{5} < \frac{k}{m} < \frac{3 + 2\sqrt{5}}{11},
+\end{equation}
+where $5 - 2\sqrt{5} \approx 0.52786405$ and $(3 + 2\sqrt{5})/11 \approx 0.67928509$ \textup{(}equivalently $\sqrt{5}/\varphi^3 < k/m < \varphi^2/(\varphi + \sqrt{5})$ with $\varphi = (1 + \sqrt{5})/2$\textup{)}.
+\item \emph{Subcritical regime.} If $Q_{-}(k, m) > 0$, that is, $k/m < 5 - 2\sqrt{5}$, then $\RHS(k, m, n) \le \LHS(k, m, n)$ for all $n \ge 1$, and for all $N, B \ge 0$ there exists $n \ge N$ with $\LHS(k, m, n) - \RHS(k, m, n) \ge B$.
+\item \emph{Supercritical regime.} If $Q_{+}(k, m) > 0$, that is, $k/m > (3 + 2\sqrt{5})/11$, then $\LHS(k, m, n) \le \RHS(k, m, n)$ for all $n \ge 1$, and for all $N, B \ge 0$ there exists $n \ge N$ with $\RHS(k, m, n) - \LHS(k, m, n) \ge B$.
+\end{enumerate}
+Both irrational boundaries are governed by the alternating Cassini invariants
+\begin{equation}\label{eq:cassini}
+  \begin{aligned}
+    Q_{-}(L_{t-1}, F_{t+2}) &= 16(-1)^t \quad (t \ge 1),\\
+    Q_{+}(F_{t+2}, L_t + F_{t+1}) &= -16(-1)^t \quad (t \ge 0).
+  \end{aligned}
+\end{equation}
+\end{theorem}
+
+\begin{theorem}[Disproof, sharp $k \le 9$ cutoff, and minimal counterexamples for Conjecture~\ref{conj:two}]\label{thm:main2}
+Set $m = 2k - 1$ with $k \ge 2$.
+\begin{enumerate}[label=\textup{(\arabic*)},leftmargin=2.2em]
+\item \emph{Disproof and extremal witnesses.} Conjecture~\ref{conj:two} is false. At $(k, n) = (10, 52)$ \textup{(}$m = 19$, $mn = 988$\textup{)}, one has $\LHS(10, 19, 52) = 379 > 378 = \RHS(10, 19, 52)$, whereas equality holds for all $1 \le n \le 51$. At $(k, n) = (28, 1)$ \textup{(}$m = 55 = F_{10}$\textup{)}, one has $\LHS(28, 55, 1) = 22 > 21 = \RHS(28, 55, 1)$, whereas equality holds whenever $k \ge 2$, $n \ge 1$, and $(2k - 1)n < 55$ \textup{(}in particular at $n = 1$ for all $2 \le k \le 27$\textup{)}.
+\item \emph{Universal inequality and sharp $k \le 9$ threshold.} For all $k \ge 2$ and $n \ge 1$, one has $\RHS(k, 2k - 1, n) \le \LHS(k, 2k - 1, n)$. For a fixed $k \ge 2$, equality holds for all $n \ge 1$ if and only if $k \le 9$, equivalently $k < 5 + 2\sqrt{5}$, since $Q_{-}(k, 2k - 1) = (k - 5)^2 - 20$ and $Q_{+}(k, 2k - 1) = -5k^2 + 10k - 1 < 0$. For every $k \ge 10$ and all $N, B \ge 0$, there exists $n \ge N$ with $\LHS(k, 2k - 1, n) - \RHS(k, 2k - 1, n) \ge B$.
+\end{enumerate}
+\end{theorem}
+
+We also formalize the complete elementary theory of A356988 without unproved prerequisites: a primitive-recursive computable realization and uniqueness independent of $a(0)$ (Section~\ref{sec:block}), Bala's piecewise-linear block formula, higher-iterate level sets, all ten Fibonacci-multiple and Lucas-multiple evaluations from~\cite{Bal22a}, and persistent oscillation of $a(n)/n$ between $(\sqrt{5} - 1)/2 \approx 0.61803399$ and $(5 + \sqrt{5})/10 \approx 0.72360680$ (Section~\ref{sec:iter}).
+
+\subsection{Proof architecture and attribution}
+The plateau-and-ramp formulas for $a(n)$ and $a^{[r]}(n)$ (Propositions~\ref{prop:block} and~\ref{prop:iter}) correspond to Propositions~1 and~2 of Bala's note~\cite{Bal22b}, and the ten Fibonacci and Lucas multiple identities together with the sum-difference identity (Proposition~\ref{prop:mult}) were stated without proof in the Formula section of~\cite{Bal22a}. In formalizing these over $\N$ (where $F_0 = 0$ and no negative index $F_{-1} = 1$ is used), three exact boundary details are recorded: (i) the plateau characterization $a^{[r]}(x) = F_k \iff x \in [F_{k+r-1} + F_{k-2}, F_{k+r}]$ holds uniformly for $k \ge 3$ (giving the singleton $[3, 3]$ when $r = 1, k = 3$), while the initial plateau $a^{[r]}(x) = 1 = F_2$ is $[1, F_{r+2}]$; (ii) the formula $a(2 L_n) = F_n + 3 F_{n-1}$ holds in $\N$ for all $n \ge 1$, whereas at $n = 0$ one has $a(2 L_0) = a(4) = 3$, matching $F_0 + 3 F_{-1}$ under $F_{-1} = 1$; and (iii) in $a(5 L_n) = 11 F_{n-1} + F_{n-4}$ for $n \ge 4$, the general ramp decomposition $5 L_n = F_{n+5} + F_{n-5}$ applies for $n \ge 5$ while $n = 4$ gives $5 L_4 = 35 = F_9 + 1$ and $a(35) = 22 = 11 F_3 + F_0$. All results of Sections~\ref{sec:conj1}--\ref{sec:conj2} (Theorems~\ref{thm:main1}--\ref{thm:main2}), together with the non-convergence proof for $a(n)/n$ and the proof-level minimality certificates, are new.
+
+To explain the absence of sporadic exceptions in Theorem~\ref{thm:dichotomy}, observe that $\RHS(k, m, n) = R_M(y)$ with $M = mn$ and $y = a(M - a(kn))$, so equality asserts that $y$ is a fixed point of $R_M$. Rewriting $M - a(M - y) = y + g(M - y)$ via the co-slow complement $g(u) = u - a(u)$, which takes each value $F_{s-1}$ ($s \ge 4$) on $[F_{s+1}, L_s]$, yields the wide fixed-point window $[2 F_{t+1}, 2 F_{t+2}]$ at $y = F_{t+1}$ and the narrow window $[y + F_{t+1}, y + L_t]$ of length $F_{t-1}$ for $F_t < y < F_{t+1}$. The decisive arithmetic input is the pair of parity-free one-unit-shifted inequalities
+\begin{equation}\label{eq:shifted}
+  Q_{-}(L_{t-1} - 1, F_{t+2}) > 0, \qquad Q_{+}(F_{t+2} + 1, L_t + F_{t+1}) > 0 \qquad (t \ge 4).
+\end{equation}
+Subtracting $1$ from $L_{t-1}$ lowers $(L_{t-1} - 1)/F_{t+2}$ strictly below $5 - 2\sqrt{5}$ even for odd $t$ (since $10 F_{t+2} - 2 L_{t-1} + 1 > 8 F_{t+2} \ge 64$ dominates $16(-1)^t = -16$), and adding $1$ to $F_{t+2}$ raises $(F_{t+2} + 1)/(L_t + F_{t+1})$ strictly above $(3 + 2\sqrt{5})/11$ even for even $t$ (since $22 F_{t+2} - 6(L_t + F_{t+1}) + 11 \ge 101$ dominates $-16$). Hence no finite-scale discrete spillover can occur inside~\eqref{eq:window}, whereas outside~\eqref{eq:window} choosing $mn \approx F_{T+2}$ (subcritical) or $mn \approx L_T + F_{T+1}$ (supercritical) produces unbounded drift.
+
+\section{Computable Realization and Fibonacci--Lucas Block Structure}\label{sec:block}
+
+\subsection{Well-posedness and realization independence}
+Throughout, declaration names and line numbers refer to \texttt{OeisA356988.lean}. We encode the defining recurrence of A356988 on functions $f : \N \to \N$ by \leandecl{IsA356988}{56}:
+\[
+  \mathrm{IsA356988}(f) \iff f(1) = 1 \ \wedge\ \forall n \ge 2,\ f(n) = n - f\bigl(f(n - f(f(f(n - 1))))\bigr),
+\]
+imposing no condition on the unused value $f(0)$. To construct a computable canonical realization \leandecl{seqA}{60} without well-founded choice, define step-indexed approximants $\Phi_s : \N \to \N$ by primitive recursion with $\Phi_0(k) = 0$ and
+\[
+  \Phi_{s+1}(k) =
+  \begin{cases}
+    0, & k = 0,\\
+    1, & k = 1,\\
+    k - \Phi_s\bigl(\Phi_s(k - \Phi_s(\Phi_s(\Phi_s(k - 1))))\bigr), & k \ge 2,
+  \end{cases}
+\]
+and set $a(n) = \Phi_n(n)$. We also define the iterate \leandecl{iterA}{69} ($a^{[0]}(n) = n$, $a^{[r+1]}(n) = a(a^{[r]}(n))$), the Lucas sequence \leandecl{lucas}{74} ($L_0 = 2$, $L_1 = 1$, $L_{n+2} = L_n + L_{n+1}$), the reflection map \leandecl{reflectStep}{80} ($T_n(x) = n - a(a(x))$) and orbit \leandecl{reflectOrbit}{84} ($T_n^q(n)$), the mirror operator \leandecl{mirrorMap}{89} ($R_M(y) = a(M - a(M - y))$), the two sides \leandecl{balaLhs}{93} and \leandecl{balaRhs}{97} in~\eqref{eq:lhsrhs}, the quadratic forms \leandecl{lowerQuad}{101} and \leandecl{upperQuad}{105} in~\eqref{eq:quads}, and the cone predicate \leandecl{InGoldenWindow}{109} asserting $Q_{-}(k, m) < 0$ and $Q_{+}(k, m) < 0$.
+
+\begin{lemma}[Existence, strict containment, and uniqueness]\label{lem:unique}
+The canonical sequence $a = \leancode{seqA}$ satisfies $a(0) = 0$ \textup{(}\leandecl{seqA\_zero}{310}\textup{)}, $a(1) = 1$ \textup{(}\leandecl{seqA\_one}{313}\textup{)}, the recurrence~\eqref{eq:rec} for every $n \ge 2$ \textup{(}\leandecl{seqA\_rec}{319}\textup{)}, hence $\mathrm{IsA356988}(a)$ \textup{(}\leandecl{isA356988\_seqA}{344}\textup{)}, and the strict bounds $1 \le a(n) < n$ for every $n \ge 2$ \textup{(}\leandecl{seqA\_bounds}{348}\textup{)}. Moreover, every $f : \N \to \N$ obeying $\mathrm{IsA356988}(f)$ satisfies $f(n) = a(n)$ for all $n \ge 1$, regardless of the value of $f(0)$ \textup{(}\leandecl{isA356988\_unique}{359}\textup{)}.
+\end{lemma}
+
+\begin{proof}
+Induction on $s \ge 0$ shows $1 \le \Phi_s(k) \le k$ for every $1 \le k \le s$: when $s = u + 1$ and $2 \le k \le u + 1$, three applications of the induction hypothesis give $1 \le t_3 = \Phi_u^{[3]}(k - 1) \le k - 1$, so $1 \le k - t_3 \le k - 1 \le u$, and two more give $1 \le t_5 = \Phi_u^{[2]}(k - t_3) \le k - t_3 \le k - 1$, yielding $1 \le k - t_5 \le k - 1 < k$. A second induction on $s$ gives stabilization $\Phi_{s+1}(k) = \Phi_s(k)$ for all $1 \le k \le s$, since each of the five nested arguments in $\Phi_{u+2}(k)$ lies in $[1, k - 1] \subseteq [1, u]$. Hence $\Phi_s(k) = \Phi_k(k) = a(k)$ whenever $1 \le k \le s$. When $n \ge 2$, expanding $a(n) = \Phi_n(n)$ replaces each of the five $\Phi_{n-1}$ calls by $a$ and gives $1 \le a(n) < n$. Finally, if $\mathrm{IsA356988}(f)$, strong induction on $n \ge 1$ shows $f(n) = a(n)$: for $n = 1$ both equal $1$, and for $n \ge 2$ rewriting the five nested calls from innermost to outermost using the induction hypothesis and $1 \le a(r) \le r$ keeps every argument in $[1, n - 1]$, never evaluating $f(0)$.
+\end{proof}
+
+\subsection{Fibonacci-band closed form, slowness, and co-slowness}
+Every integer $n \ge 2$ lies in a unique half-open Fibonacci band $[F_m, F_{m+1})$ with $m \ge 3$, written $n = F_m + d$ with $0 \le d < F_{m-1}$, and the corner $d = F_{m-2}$ equals the Lucas number $F_m + F_{m-2} = L_{m-1}$.
+
+\begin{proposition}[Fibonacci--Lucas block structure; cf.\ Bala~\cite{Bal22b}, Proposition~1]\label{prop:block}
+For every $m \ge 3$ and $0 \le d < F_{m-1}$, \leandecl{seqA\_fib\_add}{553} gives
+\begin{equation}\label{eq:block}
+  a(F_m + d) = \min(F_{m-1} + d, F_m).
+\end{equation}
+Consequently:
+\begin{enumerate}[label=\textup{(\arabic*)},leftmargin=2.2em]
+\item \emph{Plateaus} \textup{(}\leandecl{seqA\_plateau}{563}\textup{)}. For all $m \ge 3$ and $0 \le j \le F_{m-3}$, $a(L_{m-1} + j) = F_m$.
+\item \emph{Unit-slope ramps} \textup{(}\leandecl{seqA\_slope}{595}\textup{)}. For all $m \ge 2$ and $0 \le j \le F_{m-1}$, $a(F_{m+1} + j) = F_m + j$.
+\item \emph{Slowness and co-slowness} \textup{(}proved in \leandecl{seqA\_slow}{612} and \leandecl{seqA\_coslow}{648}\textup{)}. For every $n \ge 1$, both $a(n + 1) - a(n) \in \{0, 1\}$ and $g(n + 1) - g(n) \in \{0, 1\}$, where $g(n) = n - a(n)$. In particular, both $a$ and $g$ are non-decreasing on $\N_{\ge 1}$.
+\end{enumerate}
+\end{proposition}
+
+\begin{proof}
+We prove~\eqref{eq:block} by strong induction on $x = F_m + d \ge 2$. If~\eqref{eq:block} holds for all $2 \le y < x$, then for any $k \ge 5$ and $0 \le d' < F_{k-1}$ with $F_k + d' < x$ one has $a^{[2]}(F_k + d') = \min(F_{k-2} + d', F_{k-1})$: for $d' < F_{k-2}$ the inner value $F_{k-1} + d'$ lies in band $k - 1$, and for $d' \ge F_{k-2}$ the inner value $F_k$ maps to $F_{k-1} = \min(F_{k-2} + d', F_{k-1})$. Applying~\eqref{eq:block} once more gives $a^{[3]}(F_k + d') = \min(F_{k-3} + d', F_{k-2})$ whenever $k \ge 6$, $0 \le d' < F_{k-1}$, and $F_k + d' < x$.
+
+For $3 \le m \le 5$ ($2 \le x \le 7$), direct evaluation of~\eqref{eq:rec} gives $(a(2), \ldots, a(7)) = (1, 2, 3, 3, 4, 5)$, agreeing with~\eqref{eq:block}. Now let $m \ge 6$ and $x = F_m + d$ with $0 \le d < F_{m-1}$, and write $s_0 = x - a^{[3]}(x - 1)$ so $a(x) = x - a^{[2]}(s_0)$.
+\begin{itemize}[leftmargin=1.8em]
+\item \emph{Subcase $d = 0$ \textup{(}$x = F_m$\textup{)}.} Here $x - 1 = F_{m-1} + (F_{m-2} - 1)$ gives $a^{[3]}(x - 1) = F_{m-3}$ (directly for $m = 6$ as $a^{[3]}(7) = 2 = F_3$, and at band $m - 1 \ge 6$ for $m \ge 7$ since $F_{m-2} - 1 \ge F_{m-4}$). Thus $s_0 = F_m - F_{m-3} = F_{m-1} + F_{m-4}$ with $F_{m-4} < F_{m-3}$, so $a^{[2]}(s_0) = F_{m-3} + F_{m-4} = F_{m-2}$ and $a(x) = F_m - F_{m-2} = F_{m-1}$.
+\item \emph{Subcase $1 \le d \le F_{m-4}$.} Then $d - 1 < F_{m-4} \le F_{m-3}$, so $a^{[3]}(x - 1) = F_{m-3} + d - 1$ and $s_0 = F_{m-1} + (F_{m-4} + 1)$. Since $F_{m-3} \ge F_3 = 2$, we have $F_{m-4} + 1 < F_{m-2}$, so the $a^{[2]}$ formula at band $m - 1 \ge 5$ yields $a^{[2]}(s_0) = \min(F_{m-2} + 1, F_{m-2}) = F_{m-2}$ and $a(x) = F_{m-1} + d$.
+\item \emph{Subcase $F_{m-4} < d \le F_{m-2}$.} Since $d - 1 < F_{m-2}$, we have $a^{[3]}(x - 1) = \min(F_{m-3} + d - 1, F_{m-2})$. If $d - 1 < F_{m-3}$, then $s_0 = F_{m-1} + (F_{m-4} + 1)$ again gives $a^{[2]}(s_0) = F_{m-2}$; if $d - 1 \ge F_{m-3}$, then $a^{[3]}(x - 1) = F_{m-2}$ and $s_0 = F_{m-1} + d$ with $F_{m-3} < d \le F_{m-2}$, yielding $a^{[2]}(s_0) = F_{m-2}$ (both for $d < F_{m-2}$ and at $d = F_{m-2}$ where $s_0 = F_m$). Hence $a(x) = F_{m-1} + d = \min(F_{m-1} + d, F_m)$.
+\item \emph{Subcase $F_{m-2} < d < F_{m-1}$.} Here $d - 1 \ge F_{m-2} > F_{m-3}$, so $a^{[3]}(x - 1) = F_{m-2}$ and $s_0 = F_{m-1} + d = F_m + e$ with $e = d - F_{m-2}$ satisfying $1 \le e < F_{m-3} \le F_{m-2}$. Thus $a^{[2]}(s_0) = F_{m-2} + e = d$ and $a(x) = (F_m + d) - d = F_m = \min(F_{m-1} + d, F_m)$.
+\end{itemize}
+This proves~\eqref{eq:block}. In~(1), $j < F_{m-3}$ gives $L_{m-1} + j = F_m + (F_{m-2} + j)$ with $a = F_m$, and $j = F_{m-3}$ gives $a(F_{m+1}) = F_m$. Item~(2) holds directly at $m = 2$ and follows from~\eqref{eq:block} at band $m + 1$ for $m \ge 3$. Item~(3) holds across each band step $d \mapsto d + 1$, at each boundary $F_{m+1} - 1 \mapsto F_{m+1}$ (where $a$ stays $F_m$ for $m \ge 4$ and rises from $1$ to $2$ for $m = 3$), and via $g(n + 1) - g(n) = 1 - (a(n + 1) - a(n))$.
+\end{proof}
+
+\section{Higher Iterates, Multiples, and Density Oscillation}\label{sec:iter}
+
+\subsection{Closed form and level sets of all iterates}
+Each application of $a$ lowers the Fibonacci band index by $1$ while preserving the intra-band offset until clamping at height $F_{m-r+1}$, and collapses bands $m < r + 2$ to $1$.
+
+\begin{proposition}[Structure of $a^{[r]}$; cf.\ Bala~\cite{Bal22b}, Proposition~2]\label{prop:iter}
+Let $r \ge 1$.
+\begin{enumerate}[label=\textup{(\arabic*)},leftmargin=2.2em]
+\item \emph{Band formula} \textup{(}\leandecl{iterA\_fib\_add}{690}\textup{)}. For all $m \ge 3$ and $0 \le d < F_{m-1}$,
+\begin{equation}\label{eq:iter}
+  a^{[r]}(F_m + d) =
+  \begin{cases}
+    \min(F_{m-r} + d, F_{m-r+1}), & \text{if } m \ge r + 2,\\
+    1, & \text{if } m < r + 2.
+  \end{cases}
+\end{equation}
+\item \emph{Slowness} \textup{(}\leandecl{iterA\_slow}{745}\textup{)}. For every $n \ge 1$, $a^{[r]}(n + 1) - a^{[r]}(n) \in \{0, 1\}$.
+\item \emph{Initial plateau} \textup{(}\leandecl{iterA\_initial\_plateau\_iff}{775}\textup{)}: for each integer $x \ge 1$, one has $a^{[r]}(x) = 1 \iff x \le F_{r+2}$.
+\item \emph{Unit-slope ramps} \textup{(}\leandecl{iterA\_slope}{813}\textup{)}: for $k \ge 2$ and $0 \le j \le F_{k-1}$, one has $a^{[r]}(F_{k+r} + j) = F_k + j$.
+\item \emph{Fibonacci plateaus} \textup{(}\leandecl{iterA\_plateau\_iff}{846}\textup{)}. For all $k \ge 3$ and $x \ge 1$,
+\begin{equation}\label{eq:iterplat}
+  a^{[r]}(x) = F_k \iff F_{k+r-1} + F_{k-2} \le x \le F_{k+r},
+\end{equation}
+a plateau of length $F_{k+r-2} - F_{k-2} + 1$ \textup{(}equal to $F_{k-3} + 1$ for $r = 1$, where $F_k + F_{k-2} = L_{k-1}$\textup{)}.
+\end{enumerate}
+\end{proposition}
+
+\begin{proof}
+Item~(1) holds at $r = 1$ by~\eqref{eq:block}; assuming it for $s \ge 1$, write $a^{[s+1]}(F_m + d) = a(a^{[s]}(F_m + d))$. For $m < s + 2$ this is $a(1) = 1$; for $m = s + 2$ the inner value lies in $\{1, 2\}$ and $a(1) = a(2) = 1$; for $m \ge s + 3$, applying~\eqref{eq:block} at band $m - s \ge 3$ when $d < F_{m-s-1}$ and evaluating $a(F_{m-s+1}) = F_{m-s}$ when $d \ge F_{m-s-1}$ gives $\min(F_{m-s-1} + d, F_{m-s})$. Item~(2) follows by induction on $r$ from Proposition~\ref{prop:block}(3). For~(3), equation~\eqref{eq:iter} gives $a^{[r]}(F_{r+2}) = 1$ and $a^{[r]}(F_{r+2} + 1) = 2$, so monotonicity gives the equivalence. Item~(4) follows from~\eqref{eq:iter} at band $k + r$ when $j < F_{k+r-1}$ (and the unique boundary case $k = 2, r = 1, j = 1$ is $a(3) = 2$). For~(5), item~(4) evaluates both endpoints $x_{\min} = F_{k+r-1} + F_{k-2}$ and $x_{\max} = F_{k+r}$ to $F_k$, with $a^{[r]}(x_{\min} - 1) = F_k - 1$ (as $F_{k-2} \ge 1$) and $a^{[r]}(x_{\max} + 1) = F_k + 1$ (as $F_{k-1} \ge 1$ for $k \ge 3$), so monotonicity pins down the preimage $[x_{\min}, x_{\max}]$.
+\end{proof}
+
+\subsection{Fibonacci and Lucas multiples and persistent density oscillation}
+
+\begin{proposition}[Closed evaluations at Fibonacci and Lucas multiples; cf.\ Bala~\cite{Bal22a}]\label{prop:mult}
+For every integer $n \ge 0$:
+\begin{enumerate}[label=\textup{(\arabic*)},leftmargin=2.2em]
+\item \emph{Fibonacci multiples} \textup{(}\leandecl{seqA\_fib\_multiples}{902}\textup{)}: for $n \ge 2$, $a(F_n) = F_{n-1}$, $a(2 F_n) = L_{n-1}$, $a(4 F_n) = F_{n+2}$, and $a(5 F_n) = 4 F_n - F_{n-1}$, while $a(3 F_n) = 2 F_n$ for all $n \ge 1$.
+\item \emph{Lucas multiples} \textup{(}\leandecl{seqA\_lucas\_multiples}{976}\textup{)}: we have $a(L_n) = F_{n+1}$ for $n \ge 0$, $a(2 L_n) = F_n + 3 F_{n-1}$ for $n \ge 1$, $a(3 L_n) = F_{n+3}$ for $n \ge 3$, $a(4 L_n) = F_{n+4} - L_{n-3}$ for $n \ge 3$, and $a(5 L_n) = 11 F_{n-1} + F_{n-4}$ for $n \ge 4$.
+\item \emph{Sum and difference} \textup{(}\leandecl{seqA\_lucas\_fib\_sum\_diff}{1076}\textup{)}: for every $n \ge 2$, $a(L_n) + a(F_n) = L_n$ and $a(L_n) - a(F_n) = F_n$.
+\end{enumerate}
+\end{proposition}
+
+\begin{proof}
+After checking base indices $n \le 3$ (and $n = 4$ for $5 L_n$, where $5 L_4 = 35 = F_9 + 1$ gives $a(35) = 22 = 11 F_3 + F_0$), each argument lands explicitly on a ramp or plateau of Proposition~\ref{prop:block}: $F_n = F_n + 0 \mapsto F_{n-1}$; $2 F_n = F_{n+1} + F_{n-2} \mapsto F_n + F_{n-2} = L_{n-1}$; $3 F_n = F_{n+2} + F_{n-2} \mapsto F_{n+1} + F_{n-2} = 2 F_n$; $4 F_n = L_{n+1} + F_{n-2} \mapsto F_{n+2}$; $5 F_n = F_{n+3} + 2 F_{n-2} \mapsto F_{n+2} + 2 F_{n-2} = 4 F_n - F_{n-1}$ (as $2 F_{n-2} \le F_n \le F_{n+1}$); $L_n = L_n + 0 \mapsto F_{n+1}$; $2 L_n = F_{n+3} + F_{n-3} \mapsto F_{n+2} + F_{n-3} = F_n + 3 F_{n-1}$ ($n \ge 3$); $3 L_n = L_{n+2} + (F_{n-1} + F_{n-3}) \mapsto F_{n+3}$ ($n \ge 3$, as $F_{n-1} + F_{n-3} \le F_n$); $4 L_n = F_{n+4} + (F_{n+2} - L_{n-3}) \mapsto F_{n+4} - L_{n-3}$ ($n \ge 3$, via $L_{n-3} + F_{n-3} = 2 F_{n-2} \le F_{n+2}$); and $5 L_n = F_{n+5} + F_{n-5} \mapsto F_{n+4} + F_{n-5} = 11 F_{n-1} + F_{n-4}$ ($n \ge 5$). Item~(3) follows from $F_{n+1} \pm F_{n-1} \in \{L_n, F_n\}$.
+\end{proof}
+
+\begin{proposition}[Rational enclosure and persistent density oscillation]\label{prop:ratio}
+\leavevmode
+\begin{enumerate}[label=\textup{(\arabic*)},leftmargin=2.2em]
+\item \textup{(}\leandecl{seqA\_ratio\_bounds}{1086}\textup{)}. For all $n \ge 3$, $3n \le 5 a(n)$ and $4 a(n) \le 3n$, with equality at $n = 5$ and $n = 4$, respectively.
+\item By \leandecl{seqA\_fib\_ratio\_limit}{1159} and \leandecl{seqA\_lucas\_ratio\_limit}{1211}, one has
+\begin{equation}\label{eq:limits}
+  \lim_{m \to \infty} \frac{a(F_m)}{F_m} = \frac{\sqrt{5} - 1}{2}, \qquad
+  \lim_{m \to \infty} \frac{a(L_m)}{L_m} = \frac{5 + \sqrt{5}}{10}.
+\end{equation}
+\item \textup{(}\leandecl{seqA\_ratio\_nonconvergent}{1270}\textup{)}. The sequence $a(n)/n$ diverges as $n \to \infty$.
+\end{enumerate}
+\end{proposition}
+
+\begin{proof}
+Induction on $m \ge 4$ yields $3 F_{m+1} \le 5 F_m$ and $4 F_m \le 3 L_{m-1}$. For $n = F_m + d$ ($m \ge 4$, $0 \le d < F_{m-1}$), on the ramp $d \le F_{m-2}$ we have $5(F_{m-1} + d) \ge 3(F_m + d)$ and $4(F_{m-1} + d) \le 3(F_m + d)$, while on the plateau $F_{m-2} < d < F_{m-1}$ we have $5 F_m \ge 3 F_{m+1} > 3n$ and $4 F_m \le 3 L_{m-1} < 3n$. For~\eqref{eq:limits}, dividing Cassini's identity $F_{m-1}^2 + F_{m-1} F_m - F_m^2 = (-1)^m$ ($m \ge 1$) by $F_m^2$ gives
+\[
+  \biggl(\frac{F_{m-1}}{F_m} - \frac{\sqrt{5} - 1}{2}\biggr)
+  \biggl(\frac{F_{m-1}}{F_m} + \frac{\sqrt{5} + 1}{2}\biggr) = \frac{(-1)^m}{F_m^2},
+\]
+whose second factor exceeds $1$, so $|a(F_m)/F_m - (\sqrt{5} - 1)/2| \le 1/F_m^2 \to 0$. Similarly, $L_m = F_{m-1} + F_{m+1}$ implies $5 F_{m+1}^2 - 5 F_{m+1} L_m + L_m^2 = -(-1)^m$, hence
+\[
+  5\biggl(\frac{F_{m+1}}{L_m} - \frac{5 + \sqrt{5}}{10}\biggr)
+  \biggl(\frac{F_{m+1}}{L_m} - \frac{5 - \sqrt{5}}{10}\biggr) = \frac{-(-1)^m}{L_m^2};
+\]
+since $F_{m+1}/L_m \ge 1/2$ and $(5 - \sqrt{5})/10 < 3/10$, we have $5(F_{m+1}/L_m - (5 - \sqrt{5})/10) \ge 1$, giving $|a(L_m)/L_m - (5 + \sqrt{5})/10| \le 1/L_m^2 \to 0$. Because $(5 + \sqrt{5})/10 - (\sqrt{5} - 1)/2 = (5 - 2\sqrt{5})/5 > 0$, comparing $n = F_m$ and $n = L_m$ for large $m$ rules out any limit of $a(n)/n$.
+\end{proof}
+
+\section{Proof of Bala's First Conjecture and Reflection Dynamics}\label{sec:conj1}
+
+We now prove Theorem~\ref{thm:main1}. Although $n = F_m + d$ transitions from slope to plateau at $d = F_{m-2}$ whereas $a^{[2]}(n)$ transitions earlier at $d = F_{m-3}$, the double reflection $T_n^2(n) = n - a^{[2]}(n - a^{[2]}(n))$ realigns the corner to $d = F_{m-2}$ and satisfies $a^{[2]}(T_n^2(n)) = n - a(n)$ across the entire band.
+
+\begin{proof}[Proof of Theorem~\ref{thm:main1}]
+\emph{Step~1: Proof of Conjecture~\ref{conj:one}} (\leandecl{bala\_conjecture\_one}{1307}). Direct computation verifies $a(n) + a^{[2]}(T_n^2(n)) = n$ for $2 \le n \le 7$ (Table~\ref{tab:orbit}). For $n \ge 8$, write $n = F_m + d$ with $m \ge 6$ and $0 \le d < F_{m-1}$, so $a(n) = \min(F_{m-1} + d, F_m)$ and $a^{[2]}(n) = \min(F_{m-2} + d, F_{m-1})$. Set $t_1 = T_n(n) = n - a^{[2]}(n)$ and $t_2 = T_n^2(n) = n - a^{[2]}(t_1)$. Both cases $d \le F_{m-3}$ and $d > F_{m-3}$ simplify to $t_1 = F_{m-1} + e$ with $e = \max(d - F_{m-3}, 0)$ satisfying $0 \le e < F_{m-2}$. By~\eqref{eq:iter} with $r = 2$ at band $m - 1 \ge 5$,
+\begin{equation}\label{eq:a2t1}
+  a^{[2]}(t_1) = \min(F_{m-3} + e, F_{m-2}).
+\end{equation}
+On the slope regime $0 \le d \le F_{m-2}$, we have $a(n) = F_{m-1} + d$ and $e \le F_{m-2} - F_{m-3} = F_{m-4}$, so $a^{[2]}(t_1) = F_{m-3} + e$ and $t_2 = F_{m-1} + F_{m-4} + (d - e)$. Since $0 \le d - e = \min(d, F_{m-3}) \le F_{m-3}$, we have $F_{m-1} + F_{m-4} \le t_2 \le F_{m-1} + F_{m-2} = F_m$, which by~\eqref{eq:iterplat} at $(r, k) = (2, m - 2)$ ($m - 2 \ge 4$) is the exact plateau where $a^{[2]}(t_2) = F_{m-2}$; hence $a(n) + a^{[2]}(t_2) = F_m + d = n$. On the plateau regime $F_{m-2} < d < F_{m-1}$, we have $a(n) = F_m$ and $e = d - F_{m-3} > F_{m-4}$, so $a^{[2]}(t_1) = F_{m-2}$ and $t_2 = F_{m-1} + d = F_m + (d - F_{m-2})$ with $0 < d - F_{m-2} < F_{m-3}$; Proposition~\ref{prop:iter}(4) at $(r, k) = (2, m - 2)$ yields $a^{[2]}(t_2) = d$, and again $a(n) + a^{[2]}(t_2) = n$. Realization-independent transfer follows from Lemma~\ref{lem:unique} (see Section~\ref{sec:conj2}).
+
+\emph{Step~2: Autonomous equation} (\leandecl{seqA\_autonomous\_rec}{1381}). Verify $2 \le n \le 7$ directly. For $n = F_m + d$ ($m \ge 6$, $0 \le d < F_{m-1}$), equation~\eqref{eq:iter} gives $a^{[3]}(n) = \min(F_{m-3} + d, F_{m-2})$ and $u = n - a^{[3]}(n)$. When $0 \le d \le F_{m-2}$, one checks that $u \in [F_{m-1} + F_{m-4}, F_m]$ (with $u = F_{m-1} + F_{m-4}$ for $d \le F_{m-4}$ and $u = F_{m-1} + \min(d, F_{m-2})$ for $F_{m-3} \le d \le F_{m-2}$), so $a^{[2]}(u) = F_{m-2}$ and $n - a^{[2]}(u) = F_{m-1} + d = a(n)$. When $F_{m-2} < d < F_{m-1}$, $a^{[3]}(n) = F_{m-2}$ gives $u = F_m + (d - F_{m-2})$, $a^{[2]}(u) = d$, and $n - a^{[2]}(u) = F_m = a(n)$.
+
+\emph{Step~3: Two-cycle, even depths, and transient pulse} (\leandecl{reflectOrbit\_two\_cycle}{1437}, \leandecl{bala\_conjecture\_one\_even\_depth}{1461}, \leandecl{reflectOrbit\_transient\_gap}{1481}). By Step~1, $T_n^3(n) = n - a^{[2]}(T_n^2(n)) = a(n)$, hence $T_n^4(n) = T_n(a(n)) = n - a^{[3]}(n)$, and Step~2 gives $T_n(n - a^{[3]}(n)) = a(n)$. Induction on $j \ge 1$ gives $T_n^{2j+1}(n) = a(n)$ and $T_n^{2j+2}(n) = n - a^{[3]}(n)$, whence $a(n) + a^{[2]}(T_n^{2j}(n)) = n$ for all $j \ge 1$ (since $a^{[2]}(T_n^{2j}(n)) \le n$). For $n = F_m + d$ ($m \ge 6$, $0 \le d < F_{m-1}$), subtracting $T_n^4(n) = n - \min(F_{m-3} + d, F_{m-2})$ from $T_n^2(n) = n - \min(F_{m-3} + \max(d - F_{m-3}, 0), F_{m-2})$ and removing the common summand $F_{m-3}$ via $F_{m-2} - F_{m-3} = F_{m-4}$ yields~\eqref{eq:pulse}.
+
+\emph{Step~4: Depths $q = 0$, $q = 1$, and odd $q = 2j + 1 \ge 3$} (\leandecl{reflectOrbit\_all\_depths\_iff}{1522}). Write $n = F_m + d$ with $m \ge 3$ and $0 \le d < F_{m-1}$.
+\begin{itemize}[leftmargin=1.8em]
+\item For $q = 0$, the identity $a(n) + a^{[2]}(n) = n$ holds at $n = 2 = F_3$ and at $d = 0$ ($F_{m-1} + F_{m-2} = F_m$ for $m \ge 4$), whereas for $m \ge 4$ and $1 \le d < F_{m-1}$ we have $a^{[2]}(n) \ge F_{m-2} + 1$, forcing $a(n) + a^{[2]}(n) \ge n + 1$ when $d \le F_{m-2}$ and $a(n) + a^{[2]}(n) = F_m + F_{m-1} = F_{m+1} > n$ when $d > F_{m-2}$.
+\item For $q = 1$, $a(n) + a^{[2]}(t_1) = n$ holds at $n = 2 = L_0$, $n = 3 = L_2$, and $n = 4 = L_3$. For $m \ge 5$, equation~\eqref{eq:a2t1} applies (as $m - 1 \ge 4$): the sum is strictly less than $n$ when $d < F_{m-2}$ (since $\max(d - F_{m-3}, 0) < F_{m-4}$), equals $F_m + F_{m-2} = n$ at $d = F_{m-2}$ ($n = L_{m-1}$), and stays $F_m + F_{m-2} < n$ when $d > F_{m-2}$, giving $\{L_k : k \ge 0, k \ne 1\}$.
+\item For $q = 2j + 1$ ($j \ge 1$), Step~3 reduces the identity to $a(n) + a^{[3]}(n) = n$. This holds at $n = 2$ and $n \in \{3, 4\}$ ($m = 4$, $F_0 \le d \le F_2$), and for $m \ge 5$ the sum $\min(F_{m-1} + d, F_m) + \min(F_{m-3} + d, F_{m-2})$ equals $F_{m-1} + F_{m-2} + d$ if and only if $F_{m-4} \le d \le F_{m-2}$, i.e., $F_m + F_{m-4} \le n \le L_{m-1}$. \qedhere
+\end{itemize}
+\end{proof}
+
+Table~\ref{tab:orbit} displays the iterates, the reflection orbit $(T_n^q(n))_{0 \le q \le 4}$, the trapezoidal transient across $[F_7, F_8] = [13, 21]$ (peaking at $F_3 = 2$ on $n \in \{15, 16\}$), and the depth set $\{q \le 4 : a(n) + a^{[2]}(T_n^q(n)) = n\}$.
+
+\begin{table}[htbp]
+\centering
+\caption{Iterates of $a$, reflection orbit $T_n^q(n)$, transient gap $T_n^2(n) - T_n^4(n)$, and depths $q \in \{0, 1, 2, 3, 4\}$ with $a(n) + a^{[2]}(T_n^q(n)) = n$.}\label{tab:orbit}
+\small
+\begin{tabular}{@{}rrrrlrl@{}}
+\toprule
+$n$ & $a(n)$ & $a^{[2]}(n)$ & $a^{[3]}(n)$ & $(T_n^0, T_n^1, T_n^2, T_n^3, T_n^4)(n)$ & $T_n^2 - T_n^4$ & Depths $q \le 4$ \\
+\midrule
+$2$ & $1$ & $1$ & $1$ & $(2, 1, 1, 1, 1)$ & $0$ & $0, 1, 2, 3, 4$ \\
+$3$ & $2$ & $1$ & $1$ & $(3, 2, 2, 2, 2)$ & $0$ & $0, 1, 2, 3, 4$ \\
+$4$ & $3$ & $2$ & $1$ & $(4, 2, 3, 3, 3)$ & $0$ & $1, 2, 3, 4$ \\
+$5$ & $3$ & $2$ & $1$ & $(5, 3, 4, 3, 4)$ & $0$ & $0, 2, 4$ \\
+$6$ & $4$ & $3$ & $2$ & $(6, 3, 5, 4, 4)$ & $1$ & $2, 3, 4$ \\
+$7$ & $5$ & $3$ & $2$ & $(7, 4, 5, 5, 5)$ & $0$ & $1, 2, 3, 4$ \\
+$11$ & $8$ & $5$ & $3$ & $(11, 6, 8, 8, 8)$ & $0$ & $1, 2, 3, 4$ \\
+$13$ & $8$ & $5$ & $3$ & $(13, 8, 10, 8, 10)$ & $0$ & $0, 2, 4$ \\
+$14$ & $9$ & $6$ & $4$ & $(14, 8, 11, 9, 10)$ & $1$ & $2, 4$ \\
+$15$ & $10$ & $7$ & $5$ & $(15, 8, 12, 10, 10)$ & $2$ & $2, 3, 4$ \\
+$16$ & $11$ & $8$ & $5$ & $(16, 8, 13, 11, 11)$ & $2$ & $2, 3, 4$ \\
+$17$ & $12$ & $8$ & $5$ & $(17, 9, 13, 12, 12)$ & $1$ & $2, 3, 4$ \\
+$18$ & $13$ & $8$ & $5$ & $(18, 10, 13, 13, 13)$ & $0$ & $1, 2, 3, 4$ \\
+$19$ & $13$ & $8$ & $5$ & $(19, 11, 14, 13, 14)$ & $0$ & $2, 4$ \\
+$21$ & $13$ & $8$ & $5$ & $(21, 13, 16, 13, 16)$ & $0$ & $0, 2, 4$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Exact Trichotomy of the Mirror Operator}\label{sec:mirror}
+
+Setting $M = mn$, $K = kn$, $w_0 = M - a(K)$, and $y = a(w_0) = \LHS(k, m, n)$, we have $1 \le y \le w_0 < M$ and $\RHS(k, m, n) = R_M(y) = a(M - a(M - y))$. Putting $u = M - y \ge 1$ and $g(u) = u - a(u)$, the bound $a(u) \le u$ yields
+\begin{equation}\label{eq:mirror}
+  R_M(y) = a\bigl(y + g(M - y)\bigr).
+\end{equation}
+
+\begin{lemma}[Fibonacci preimages of $g$ and interior preimages of $a$]\label{lem:preim}
+\leavevmode
+\begin{enumerate}[label=\textup{(\arabic*)},leftmargin=2.2em]
+\item For all $s \ge 4$ and $u \ge 1$, $g(u) = F_{s-1} \iff F_{s+1} \le u \le L_s$, hence $g(u) < F_{s-1} \iff u < F_{s+1}$ and $g(u) > F_{s-1} \iff u > L_s$.
+\item For all $t \ge 4$, $F_t < y < F_{t+1}$, and $v \ge 1$, one has $a(v) < y \iff v < y + F_{t-1}$, $a(v) = y \iff v = y + F_{t-1}$, and $a(v) > y \iff v > y + F_{t-1}$.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+For~(1), $a(F_{s+1}) = F_s$ and $a(L_s) = F_{s+1}$ give $g(F_{s+1}) = g(L_s) = F_{s-1}$. Since $s \ge 4$, both $F_{s-3} \ge 1$ and $F_{s-2} \ge 1$, so $a(F_{s+1} - 1) = a(L_{s-1} + F_{s-3} - 1) = F_s$ gives $g(F_{s+1} - 1) = F_{s-1} - 1$ and $a(L_s + 1) = F_{s+1}$ gives $g(L_s + 1) = F_{s-1} + 1$; monotonicity of $g$ gives the result. For~(2), putting $j = y - F_t \in [1, F_{t-1} - 1]$ gives $y + F_{t-1} = F_{t+1} + j$, and Proposition~\ref{prop:block}(2) evaluates $a(F_{t+1} + j + \delta) = y + \delta$ for $\delta \in \{-1, 0, 1\}$, so monotonicity of $a$ concludes.
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:mirror}]
+Write $u = M - y \ge 1$ and $v = y + g(u)$ as in~\eqref{eq:mirror}.
+\begin{itemize}[leftmargin=1.8em]
+\item \emph{Small heights $y \in \{1, 2, 3\}$} (\leandecl{mirrorMap\_small}{1843}). From $g(u) = 0 \iff u = 1$, $g(u) \le 1 \iff u \le 4$, and $g(u) \le 2 \iff u \le 7$, together with $a(v) = 1 \iff v \le 2$, $a(v) = 2 \iff v = 3$, and $a(v) = 3 \iff 4 \le v \le 5$, we obtain $R_M(1) = 1 \iff M \le 5$; $R_M(2) = 2 \iff 4 \le M \le 6$ with $R_M(2) < 2 \iff M = 3$; and $R_M(3) = 3 \iff 5 \le M \le 10$ with $R_M(3) < 3 \iff M = 4$.
+\item \emph{Fibonacci heights $y = F_{t+1}$, $t \ge 4$} (\leandecl{mirrorMap\_fib\_trichotomy}{1968}). By Proposition~\ref{prop:iter}(5) at $(r, k) = (1, t + 1)$ and monotonicity, $a(v) = F_{t+1} \iff F_{t+1} + F_{t-1} \le v \le F_{t+2}$, i.e., $F_{t-1} \le g(u) \le F_t$. Lemma~\ref{lem:preim}(1) at $s = t$ and $s = t + 1$ converts $g(u) < F_{t-1}$ into $u < F_{t+1}$ ($M < 2 F_{t+1}$) and $g(u) > F_t$ into $u > L_{t+1} = F_{t+2} + F_t$ ($M > F_{t+1} + F_{t+2} + F_t = 2 F_{t+2}$), leaving $2 F_{t+1} \le M \le 2 F_{t+2}$ for equality.
+\item \emph{Interior heights $F_t < y < F_{t+1}$, $t \ge 4$} (\leandecl{mirrorMap\_interior\_trichotomy}{2059}). By Lemma~\ref{lem:preim}(2), $a(v)$ compares to $y$ as $g(u)$ compares to $F_{t-1}$, which by Lemma~\ref{lem:preim}(1) at $s = t$ corresponds to $u < F_{t+1}$, $F_{t+1} \le u \le L_t$, and $u > L_t$, that is, $M < y + F_{t+1}$, $y + F_{t+1} \le M \le y + L_t$, and $M > y + L_t$. \qedhere
+\end{itemize}
+\end{proof}
+
+\section{Cassini Invariants and Two-Parameter Golden-Ratio Dichotomy}\label{sec:dichotomy}
+
+\subsection{Alternating Cassini invariants and shifted positivity}
+From~\eqref{eq:quads} we have $Q_{-}(k, m) = (5m - k)^2 - 20 m^2$ and $11 Q_{+}(k, m) = (11k - 3m)^2 - 20 m^2$. Put $D_t = L_t + F_{t+1}$ for $t \ge 0$, so $D_t = F_{t-1} + 2 F_{t+1} = F_{t+2} + 2 F_{t-1}$ for $t \ge 1$.
+
+\begin{proposition}[Cassini invariants, non-vanishing, and shifted positivity]\label{prop:cassini}
+\leavevmode
+\begin{enumerate}[label=\textup{(\arabic*)},leftmargin=2.2em]
+\item \textup{(}\leandecl{lowerQuad\_lucas\_fib}{2101}\textup{)}. For all $t \ge 1$, $Q_{-}(L_{t-1}, F_{t+2}) = 16(-1)^t$.
+\item \textup{(}\leandecl{upperQuad\_fib\_denom}{2129}\textup{)}. For every $t \ge 0$, $Q_{+}(F_{t+2}, L_t + F_{t+1}) = -16(-1)^t$.
+\item \textup{(}\leandecl{lowerQuad\_upperQuad\_ne\_zero}{2182}\textup{)}. For all $k \ge 0$ and $m \ge 1$, $Q_{-}(k, m) \ne 0$ and $Q_{+}(k, m) \ne 0$.
+\item For every $t \ge 4$, $Q_{-}(L_{t-1} - 1, F_{t+2}) > 0$ and $Q_{+}(F_{t+2} + 1, L_t + F_{t+1}) > 0$.
+\end{enumerate}
+\end{proposition}
+
+\begin{proof}
+For~(1), $t = 1$ gives $Q_{-}(2, 2) = -16$, and for $t \ge 2$ writing $L_{t-1} = 2 F_t - F_{t-1}$ and $F_{t+2} = 2 F_t + F_{t-1}$ yields $Q_{-}(L_{t-1}, F_{t+2}) = 16(F_{t-1}^2 + F_{t-1} F_t - F_t^2) = 16(-1)^t$. For~(2), $t = 0$ gives $Q_{+}(1, 3) = -16$, and for $t \ge 1$ writing $F_{t+2} = F_t + F_{t+1}$ and $D_t = 3 F_{t+1} - F_t$ yields $Q_{+}(F_{t+2}, D_t) = 16(F_t^2 + F_t F_{t+1} - F_{t+1}^2) = -16(-1)^t$. For~(3), $Q_{-}(k, m) = 0$ implies $(5m - k)^2 = 5(2m)^2$ and $Q_{+}(k, m) = 0$ implies $(11k - 3m)^2 = 5(2m)^2$, both impossible for $2m \ne 0$ by descent modulo~$5$ ($r^2 \bmod 5 \in \{0, 1, 4\}$). For~(4), with $t \ge 4$ we have $F_{t+2} \ge 8$ and $L_{t-1} < F_{t+2}$, so $Q_{-}(L_{t-1} - 1, F_{t+2}) = 16(-1)^t + 10 F_{t+2} - 2 L_{t-1} + 1 > -16 + 8 F_{t+2} + 1 \ge 49 > 0$; likewise $22 F_{t+2} - 6 D_t = 10 F_{t+1} + 22 F_t - 6 F_{t-1} \ge 26 F_t + 4 F_{t-1} \ge 90$, so $Q_{+}(F_{t+2} + 1, D_t) = -16(-1)^t + 22 F_{t+2} - 6 D_t + 11 \ge 85 > 0$.
+\end{proof}
+
+Completing the square yields two integer slope comparisons: if $k < m$, $u < 5v$, $Q_{-}(k, m) < 0$, and $Q_{-}(u, v) > 0$, then $((5m - k)v)^2 < 20 m^2 v^2 < ((5v - u)m)^2$, hence $um < kv$; if $m, d \ge 1$, $3d < 11p$, $Q_{+}(k, m) < 0$, and $Q_{+}(p, d) > 0$, then $kd < pm$ (immediately when $11k \le 3m$, and from $((11k - 3m)d)^2 < ((11p - 3d)m)^2$ otherwise).
+
+\subsection{Universal one-sided inequalities}
+
+\begin{lemma}[Lower and upper one-sided inequalities]\label{lem:onesided}
+Let $1 \le k < m$ and $n \ge 1$.
+\begin{enumerate}[label=\textup{(\arabic*)},leftmargin=2.2em]
+\item If $Q_{-}(k, m) < 0$, then $\LHS(k, m, n) \le \RHS(k, m, n)$.
+\item If $Q_{+}(k, m) < 0$, then $\RHS(k, m, n) \le \LHS(k, m, n)$.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+Set $M = mn$, $K = kn < M$, $w = M - a(K) \ge 1$, and $y = a(w) \in [1, M - 1]$.
+
+\emph{Part~\textup{(1)}.} Suppose $Q_{-}(k, m) < 0$ and $R_M(y) < y$. Since $y = 1$ has $R_M(1) \ge 1$, $y = 2$ forces $M = 3, K = 2, w = 2, y = 1$, and $y = 3$ forces $M = 4, K \le 3, w \le 3, y \le 2$ (Theorem~\ref{thm:mirror}(3)), we have $y \ge 4$, so $F_t < y \le F_{t+1}$ for a unique $t \ge 4$. By Proposition~\ref{prop:cassini}(4) and slope comparison,
+\begin{equation}\label{eq:lowslope}
+  (L_{t-1} - 1) m < k F_{t+2}.
+\end{equation}
+If $F_t < y < F_{t+1}$, then Theorem~\ref{thm:mirror}(2) gives $M \le y + F_{t+1} - 1$ and Lemma~\ref{lem:preim}(2) gives $w = y + F_{t-1}$, so $a(K) = M - w \le F_t - 1$; since $a(L_{t-1}) = F_t$, monotonicity gives $K \le L_{t-1} - 1$ and $g(K) \le g(L_{t-1}) = F_{t-2}$, whence
+\begin{equation}\label{eq:mklow}
+  M - K = w - g(K) \ge (F_t + 1) + F_{t-1} - F_{t-2} = 2 F_{t-1} + 1.
+\end{equation}
+If instead $y = F_{t+1}$, then Theorem~\ref{thm:mirror}(1) gives $M \le 2 F_{t+1} - 1$ and Proposition~\ref{prop:iter}(5) gives $w \ge F_{t+1} + F_{t-1}$, so again $a(K) \le F_t - 1$, $K \le L_{t-1} - 1$, $g(K) \le F_{t-2}$, and $M - K \ge F_{t+1} + F_{t-1} - F_{t-2} = 3 F_{t-1} + F_{t-3} \ge 2 F_{t-1} + 1$. Using the additive partition
+\begin{equation}\label{eq:addpart}
+  (L_{t-1} - 1) + (2 F_{t-1} + 1) = F_{t-2} + F_t + 2 F_{t-1} = F_t + F_{t+1} = F_{t+2},
+\end{equation}
+combining $K \le L_{t-1} - 1$ with~\eqref{eq:mklow} gives $K F_{t+2} = K(L_{t-1} - 1) + K(2 F_{t-1} + 1) \le K(L_{t-1} - 1) + (L_{t-1} - 1)(M - K) = (L_{t-1} - 1) M$; cancelling $n \ge 1$ contradicts~\eqref{eq:lowslope}.
+
+\emph{Part~\textup{(2)}.} Suppose $Q_{+}(k, m) < 0$ and $R_M(y) > y$. Since $Q_{+}(17, 25) = 4 > 0$, slope comparison gives $25 K < 17 M$, and Proposition~\ref{prop:ratio}(1) (plus $K \in \{1, 2\}$) gives $4 a(K) \le 3 K + 1$, so $100 w + 25 \ge 100 M - 75 K \ge 49 M$. This rules out $y = 1$ ($w \le 2 \Rightarrow M \le 4 \le 5$), $y = 2$ ($w = 3 \Rightarrow M \le 6$), and $y = 3$ ($w \le 5 \Rightarrow M \le 10$) against Theorem~\ref{thm:mirror}(3), so $F_t < y \le F_{t+1}$ for a unique $t \ge 4$. If $y = F_{t+1}$, then $M \ge 2 F_{t+2} + 1$ and $w \le F_{t+2}$ give $a(K) \ge F_{t+2} + 1$, hence $K \ge F_{t+3} + 1 > 3 F_t$, $g(K) \ge g(F_{t+3} + 1) = F_{t+1}$, and $M - K = w - g(K) \le F_t$, forcing $3 M < 4 K$ against $25 K < 17 M$. If $F_t < y < F_{t+1}$, then $M \ge y + L_t + 1$ and $w = y + F_{t-1} \le L_t - 1$ give $a(K) \ge F_{t+1} + 1$, hence $K \ge F_{t+2} + 1$, $g(K) \ge g(F_{t+2} + 1) = F_t$, and $M - K \le (L_t - 1) - F_t = 2 F_{t-1} - 1$. Since $(F_{t+2} + 1) + (2 F_{t-1} - 1) = D_t$, we get $(F_{t+2} + 1) M \le K D_t$, hence $(F_{t+2} + 1) m \le k D_t$, contradicting Proposition~\ref{prop:cassini}(4) and $Q_{+}(k, m) < 0$.
+\end{proof}
+
+\subsection{Unbounded drift outside the golden-ratio window}
+
+\begin{proof}[Proof of Theorem~\ref{thm:dichotomy}]
+By Proposition~\ref{prop:cassini}(3), both $Q_{-}(k, m)$ and $Q_{+}(k, m)$ are nonzero.
+
+\emph{Subcritical regime} ($Q_{-}(k, m) > 0$; \leandecl{two\_param\_subcritical\_regime}{2946}). Here $k < m$ and $Q_{-}(k, m) \ge 1$ force $5k < 3m$, hence $Q_{+}(k, m) < 0$ and $\RHS(k, m, n) \le \LHS(k, m, n)$ for all $n \ge 1$ by Lemma~\ref{lem:onesided}(2). Given $N, B \ge 0$, set $C = m + B + 1$ and choose $T \ge 8$ with $T \ge 10 m^2 C + 16 m^2 + 1$ and $T \ge m(N + 1) + m + C + 5$, so $V = F_{T+2} > 10 m^2 C + 16 m^2$ and $F_{T-3} > C$. With $U = L_{T-1}$, Proposition~\ref{prop:cassini}(1) gives $(5m - k)^2 \ge 20 m^2 + 1$ and $(5V - U)^2 \le 20 V^2 + 16$, so $X = (5m - k)V$ and $Y = (5V - U)m$ satisfy $0 < X + Y \le 10 mV$ and $(X - Y)(X + Y) \ge V^2 - 16 m^2 \ge (10 m^2 C) V \ge (mC)(X + Y)$, yielding
+\begin{equation}\label{eq:subdrift}
+  k F_{T+2} + m C \le m L_{T-1}.
+\end{equation}
+Setting $n = \lfloor F_{T+2}/m \rfloor \ge N + 1$, $M = mn$, and $K = kn$ gives $F_{T+2} - m < M \le F_{T+2}$ and $K \le L_{T-1} - C = F_T + (F_{T-2} - C)$ by~\eqref{eq:subdrift}. Thus $a(K) \le F_T - C$, $w = M - a(K) \in (F_{T+1} + B + 1, F_{T+2}]$, and $y = a(w) \in [F_T + B + 1, F_{T+1}]$. If $M - y \ge L_{T-1}$, then $M - y \le F_{T+1}$ implies $a(M - y) = F_T$ and $R_M(y) \le a(F_{T+1}) = F_T < y - B$; if $M - y < L_{T-1}$, then $g(M - y) \le F_{T-2}$ and $M - a(M - y) \le y + F_{T-2}$, giving $R_M(y) \le F_T < y - B$ when $y + F_{T-2} < F_{T+1}$ and $R_M(y) \le y - F_{T-3} < y - C \le y - B$ otherwise.
+
+\emph{Supercritical regime} ($Q_{+}(k, m) > 0$; \leandecl{two\_param\_supercritical\_regime}{2970}). Here $Q_{+}(k, m) \ge 1$ forces $3m < 5k$, hence $Q_{-}(k, m) < 0$ and $\LHS(k, m, n) \le \RHS(k, m, n)$ for all $n \ge 1$ by Lemma~\ref{lem:onesided}(1). Given $N, B \ge 0$, set $C = m + B + 1$, pick $T \ge 8$ with $T \ge 22 m^2 C + 176 m^2 + 1$ and $T \ge m(N + 1) + m + C + 5$, and put $P = F_{T+2}$ and $D = L_T + F_{T+1}$. By Proposition~\ref{prop:cassini}(2), $X = (11k - 3m)D$ and $Y = (11P - 3D)m$ obey $0 < X + Y \le 22 mD$ and $(X - Y)(X + Y) \ge 11 D^2 - 176 m^2 \ge 11(22 m^2 C) D \ge (11 mC)(X + Y)$, so $m F_{T+2} + m C \le k D$. Setting $n = \lfloor (D + m - 1)/m \rfloor \ge N + 1$ gives $D \le M < D + m$ and $K \ge F_{T+2} + C$, hence $a(K) \ge F_{T+1} + C$, $w \le L_T - (B + 1)$, and $y = a(w) \le F_{T+1} - (B + 1)$. If $M - y \le F_{T+2}$, then $M - y \ge L_T$ gives $a(M - y) = F_{T+1}$ and $R_M(y) \ge a(L_T) = F_{T+1} > y + B$; if $M - y > F_{T+2}$, then $g(M - y) \ge F_T$ and $v = M - a(M - y) \ge y + F_T$, yielding $R_M(y) \ge F_{T+1} > y + B$ when $y + F_T \ge L_T$, $R_M(y) \ge y + F_{T-2} > y + B$ when $F_{T+1} \le y + F_T < L_T$, and $R_M(y) \ge \min(F_{T-1} + y, F_T) > y + B$ when $y + F_T < F_{T+1}$.
+
+\emph{Dichotomy and real cone} (\leandecl{two\_param\_golden\_dichotomy}{2993} together with \leandecl{inGoldenWindow\_real\_iff}{3013}). Lemma~\ref{lem:onesided} gives universal equality when $Q_{-}, Q_{+} < 0$, while the two drift results at $(N, B) = (1, 1)$ refute universal equality otherwise. For $0 < k < m$, $Q_{-}(k, m) < 0 \iff 5m - k < 2\sqrt{5}\, m \iff k/m > 5 - 2\sqrt{5}$ and $Q_{+}(k, m) < 0 \iff 11k - 3m < 2\sqrt{5}\, m \iff k/m < (3 + 2\sqrt{5})/11$.
+\end{proof}
+
+Table~\ref{tab:window} records rational slopes straddling both irrational boundaries of~\eqref{eq:window}, including convergents with $|Q_{\pm}| = 1$ and $(L_8, F_{11}) = (47, 89)$ ($Q_{-} = -16$).
+
+\begin{table}[htbp]
+\centering
+\caption{Boundary behavior of the two-parameter identity across the golden-ratio window $(5 - 2\sqrt{5}, (3 + 2\sqrt{5})/11)$.}\label{tab:window}
+\small
+\setlength{\tabcolsep}{3.8pt}
+\begin{tabular}{@{}lrrrlrl@{}}
+\toprule
+$(k, m)$ & $k/m$ & $Q_{-}(k, m)$ & $Q_{+}(k, m)$ & Regime & Least $n$ & $(\LHS, \RHS)$ \\
+\midrule
+$(1, 2)$ & $0.500000$ & $+1$ & $-5$ & Subcritical & $17$ & $(14, 13)$ \\
+$(10, 19)$ & $0.526316$ & $+5$ & $-401$ & Subcritical & $52$ & $(379, 378)$ \\
+$(19, 36)$ & $0.527778$ & $+1$ & $-1429$ & Subcritical & $492$ & $(6767, 6766)$ \\
+$(47, 89)$ & $0.528090$ & $-16$ & $-8720$ & Golden window & none & all $n \ge 1$ \\
+$(9, 17)$ & $0.529412$ & $-4$ & $-316$ & Golden window & none & all $n \ge 1$ \\
+$(4, 7)$ & $0.571429$ & $-19$ & $-41$ & Golden window & none & all $n \ge 1$ \\
+$(2, 3)$ & $0.666667$ & $-11$ & $-1$ & Golden window & none & all $n \ge 1$ \\
+$(36, 53)$ & $0.679245$ & $-3739$ & $-1$ & Golden window & none & all $n \ge 1$ \\
+$(53, 78)$ & $0.679487$ & $-8111$ & $+11$ & Supercritical & $541$ & $(17706, 17711)$ \\
+$(17, 25)$ & $0.680000$ & $-836$ & $+4$ & Supercritical & $94$ & $(985, 986)$ \\
+$(5, 7)$ & $0.714286$ & $-80$ & $+16$ & Supercritical & $7$ & $(19, 20)$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Disproof, Sharp Cutoff, and Minimal Counterexamples}\label{sec:conj2}
+
+Specializing Theorem~\ref{thm:dichotomy} to Bala's ray $m = 2k - 1$ ($k \ge 2$) yields Theorem~\ref{thm:main2}: the slope $k/(2k - 1)$ decreases from $2/3$ toward $1/2$, staying inside~\eqref{eq:window} for $2 \le k \le 9$ ($9/17 \approx 0.529412$) and crossing $5 - 2\sqrt{5}$ at $k = 10$ ($10/19 \approx 0.526316$).
+
+\begin{proof}[Proof of Theorem~\ref{thm:main2}]
+\emph{Step~1: Explicit witnesses} (\leandecl{bala\_counterexample\_k10\_n52}{3080} and \leandecl{bala\_counterexample\_k28\_n1}{3115}). From $(F_{11}, F_{12}, F_{13}, F_{14}, F_{15}) = (89, 144, 233, 377, 610)$ and $L_{13} = 521$, Proposition~\ref{prop:block} gives $a(520) = a(F_{14} + 143) = 376$, $a(612) = a(F_{15} + 2) = 379$, $a(609) = a(L_{13} + 88) = 377$, and $a(611) = a(F_{15} + 1) = 378$. At $(k, m, n) = (10, 19, 52)$ ($kn = 520$, $mn = 988$), $\LHS(10, 19, 52) = a(988 - 376) = a(612) = 379$, whereas $988 - 379 = 609$, $988 - a(609) = 611$, and $\RHS(10, 19, 52) = a(611) = 378 \ne 379$. At $(k, m, n) = (28, 55, 1)$, using $(F_5, F_6, F_7, F_8, F_9) = (5, 8, 13, 21, 34)$ and $L_7 = 29$, Proposition~\ref{prop:block} gives $a(28) = a(F_8 + 7) = 20$, $a(35) = a(F_9 + 1) = 22$, $a(33) = a(L_7 + 4) = 21$, and $a(34) = a(F_9) = 21$, so $\LHS(28, 55, 1) = 22 > 21 = \RHS(28, 55, 1)$, refuting Conjecture~\ref{conj:two} (\leandecl{not\_bala\_conjecture\_two}{3141}).
+
+\emph{Step~2: Universal bound, $k \le 9$ criterion, and unbounded excess} (\leandecl{bala\_conjecture\_two\_ge}{3156}, \leandecl{bala\_conjecture\_two\_iff}{3168}, \leandecl{bala\_conjecture\_two\_unbounded\_excess}{3190}, \leandecl{bala\_conjecture\_two\_real\_cutoff\_iff}{3202}). For every $k \ge 2$,
+\begin{align}
+  Q_{+}(k, 2k - 1) &= -5k^2 + 10k - 1 = -5(k - 1)^2 + 4 \le -1 < 0,\label{eq:qp2k}\\
+  Q_{-}(k, 2k - 1) &= k^2 - 10k + 5 = (k - 5)^2 - 20.\label{eq:qm2k}
+\end{align}
+Equation~\eqref{eq:qp2k} and Lemma~\ref{lem:onesided}(2) give $\RHS(k, 2k - 1, n) \le \LHS(k, 2k - 1, n)$ for all $k \ge 2$ and $n \ge 1$. By Theorem~\ref{thm:dichotomy}(1) and~\eqref{eq:qp2k}--\eqref{eq:qm2k}, equality holds for all $n \ge 1$ if and only if $(k - 5)^2 < 20$, i.e., $k \le 9$ (equivalently $k < 5 + 2\sqrt{5}$), and Theorem~\ref{thm:dichotomy}(2) gives unbounded excess whenever $k \ge 10$.
+
+\emph{Step~3: Minimality of $n = 52$ at $k = 10$ and of $(2k - 1)n = 55$} (\leandecl{bala\_counterexample\_k10\_minimal}{3319}, \leandecl{bala\_counterexample\_product\_minimal}{3350}). For any $k < m < 2k$ and $n \ge 1$ with $\RHS(k, m, n) < \LHS(k, m, n)$, the proof of Lemma~\ref{lem:onesided}(1) yields an integer $t \ge 4$ satisfying
+\begin{equation}\label{eq:cert}
+  kn \le L_{t-1} - 1, \qquad (m - k) n \ge 2 F_{t-1} + 1, \qquad k F_{t+2} \le (L_{t-1} - 1) m.
+\end{equation}
+At $(k, m) = (10, 19)$, the inequality $10 F_{t+2} \le 19(L_{t-1} - 1)$ fails for every $4 \le t \le 13$ (at $t = 12$, $3770 > 3762$; at $t = 13$, $6100 > 6099$), forcing $t \ge 14$ and $9 n \ge 2 F_{13} + 1 = 467$, hence $n \ge 52$. For general $m = 2k - 1$, the third inequality in~\eqref{eq:cert} with $2k - 1 < 2k$ implies $F_{t+2} < 2(L_{t-1} - 1)$, which fails for $4 \le t \le 7$ where $(F_{t+2}, 2(L_{t-1} - 1))$ equals $(8, 6), (13, 12), (21, 20), (34, 34)$; hence $t \ge 8$, $(k - 1)n \ge 2 F_7 + 1 = 27$, and $2(2k - 1)n = 2kn + 2(k - 1)n \ge ((2k - 1)n + 1) + 54$, giving $(2k - 1)n \ge 55$.
+
+\emph{Step~4: General realizations} (in \leandecl{not\_bala\_conjectures}{3388} and \leandecl{bala\_conjecture\_one\_any}{3400}). Specializing the universal conjunction over all $f$ obeying $\mathrm{IsA356988}(f)$ to $f = \leancode{seqA}$ via Lemma~\ref{lem:unique} refutes the joint statement, while Lemma~\ref{lem:unique} transfers Conjecture~\ref{conj:one} from $\leancode{seqA}$ to every realization $f$ (independent of $f(0)$) since all six nested arguments lie in $[1, n]$.
+\end{proof}
+
+Table~\ref{tab:ray} illustrates the transition along $m = 2k - 1$; note that $(k, n) = (15, 5)$ ($mn = 145$, $57 > 56$) also minimizes $k + n = 20$ among all counterexamples.
+
+\begin{table}[htbp]
+\centering
+\caption{Cutoff at $k = 9 < 5 + 2\sqrt{5} < 10$ and least failing $n$ for Conjecture~\ref{conj:two} along $m = 2k - 1$.}\label{tab:ray}
+\small
+\setlength{\tabcolsep}{3.8pt}
+\begin{tabular}{@{}rrrrrrrl@{}}
+\toprule
+$k$ & $m = 2k - 1$ & $k/m$ & $Q_{-}(k, m)$ & Least $n$ & $mn$ & $mn - a(kn)$ & $(\LHS, \RHS)$ \\
+\midrule
+$2$ & $3$ & $0.666667$ & $-11$ & none & -- & -- & all $n \ge 1$ \\
+$5$ & $9$ & $0.555556$ & $-20$ & none & -- & -- & all $n \ge 1$ \\
+$9$ & $17$ & $0.529412$ & $-4$ & none & -- & -- & all $n \ge 1$ \\
+$10$ & $19$ & $0.526316$ & $+5$ & $52$ & $988$ & $612$ & $(379, 378)$ \\
+$11$ & $21$ & $0.523810$ & $+16$ & $18$ & $378$ & $235$ & $(146, 145)$ \\
+$12$ & $23$ & $0.521739$ & $+29$ & $43$ & $989$ & $617$ & $(384, 379)$ \\
+$13$ & $25$ & $0.520000$ & $+44$ & $15$ & $375$ & $235$ & $(146, 144)$ \\
+$14$ & $27$ & $0.518519$ & $+61$ & $14$ & $378$ & $237$ & $(148, 145)$ \\
+$15$ & $29$ & $0.517241$ & $+80$ & $5$ & $145$ & $91$ & $(57, 56)$ \\
+$20$ & $39$ & $0.512821$ & $+205$ & $6$ & $234$ & $148$ & $(93, 90)$ \\
+$28$ & $55$ & $0.509091$ & $+509$ & $1$ & $55$ & $35$ & $(22, 21)$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Formal Verification in Lean 4}\label{sec:lean}
+
+The complete development is formalized in \texttt{OeisA356988.lean} ($3{,}419$ lines) inside \texttt{namespace OeisA356988}, importing only the modules \texttt{Mathlib.\allowbreak Analysis.\allowbreak Real.\allowbreak Sqrt} and \texttt{Mathlib.\allowbreak Data.\allowbreak Nat.\allowbreak Fib.\allowbreak Basic}. All $12$ public definitions (lines~56--109, including \texttt{seqA}) are tactic-free and computable, and all $50$ exported theorems (lines~310--3400, cited verbatim in Sections~\ref{sec:block}--\ref{sec:conj2}) compile with zero warnings under the strict Mathlib linter set at the default heartbeat limit, with zero \texttt{sorry}, zero custom axioms, and zero reflection tactics, depending solely on the standard axioms \texttt{propext}, \texttt{Classical.choice}, and \texttt{Quot.sound}. Every nested subtraction in Conjectures~\ref{conj:one} and~\ref{conj:two} is proved strictly positive, and both {\def\_{\textunderscore\allowbreak}\texttt{not\_bala\_conjectures}} and {\def\_{\textunderscore\allowbreak}\texttt{bala\_conjecture\_one\_any}} quantify over arbitrary functions $f : \N \to \N$ satisfying \texttt{IsA356988} without constraining $f(0)$.
+
+\begin{thebibliography}{EIJRT12}
+
+\bibitem[AS03]{AS03}
+J.-P. Allouche and J. Shallit, \emph{Automatic Sequences: Theory, Applications, Generalizations}, Cambridge Univ. Press, Cambridge, 2003, \url{https://doi.org/10.1017/CBO9780511546563}.
+
+\bibitem[Bal22a]{Bal22a}
+P. Bala, Sequence A356988 in \emph{The On-Line Encyclopedia of Integer Sequences}, September 8, 2022, \url{https://oeis.org/A356988}.
+
+\bibitem[Bal22b]{Bal22b}
+P. Bala, \emph{Notes on A356988}, On-Line Encyclopedia of Integer Sequences auxiliary note, September 27, 2022, 8~pp., \url{https://oeis.org/A356988/a356988.pdf}.
+
+\bibitem[CR12]{CR12}
+M. Celaya and F. Ruskey, An undecidable nested recurrence relation, in \emph{How the World Computes} (S.~B. Cooper, A. Dawar, and B. Lowe, eds.), Lecture Notes in Comput. Sci., Springer, Berlin, Heidelberg, 2012, pp.~107--117, \url{https://doi.org/10.1007/978-3-642-30870-3_12}.
+
+\bibitem[CMZ26]{CMZ26}
+B. Cloitre, H. Ma, and W. Zhang, \emph{Meta-Nested Recurrences}, preprint, November 11, 2026, arXiv:2611.15815, \url{https://arxiv.org/abs/2611.15815}.
+
+\bibitem[EIJRT12]{EIJRT12}
+A. Erickson, A. Isgur, B.~W. Jackson, F. Ruskey, and S.~M. Tanny, Nested recurrence relations with Conolly-like solutions, \emph{SIAM J. Discrete Math.} \textbf{26} (2012), no.~1, 206--238, \url{https://doi.org/10.1137/100795425}.
+
+\bibitem[Kos01]{Kos01}
+T. Koshy, \emph{Fibonacci and Lucas Numbers with Applications}, John Wiley and Sons, New York, 2001, \url{https://doi.org/10.1002/9781118033067}.
+
+\bibitem[Mal91]{Mal91}
+C.~L. Mallows, Conway's challenge sequence, \emph{Amer. Math. Monthly} \textbf{98} (1991), no.~1, 5--20, \url{https://doi.org/10.1080/00029890.1991.11995694}.
+
+\bibitem[OEIS]{OEIS}
+OEIS Foundation Inc., \emph{The On-Line Encyclopedia of Integer Sequences}, entries A000032 and A000045, \url{https://oeis.org}.
+
+\bibitem[Rus11]{Rus11}
+F. Ruskey, Fibonacci meets Hofstadter, \emph{Fibonacci Quart.} \textbf{49} (2011), no.~3, 227--230, \url{https://doi.org/10.1080/00150517.2011.12428045}.
+
+\bibitem[Tan92]{Tan92}
+S.~M. Tanny, A well-behaved cousin of the Hofstadter sequence, \emph{Discrete Math.} \textbf{105} (1992), no.~1--3, 227--239, \url{https://doi.org/10.1016/0012-365X(92)90145-6}.
+
+\end{thebibliography}
+
+\end{document}
